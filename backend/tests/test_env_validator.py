@@ -143,12 +143,38 @@ def test_send_startup_failure_alert_html_escaping():
 def test_missing_telegram_credentials_logs_critical_without_crashing():
     with patch.dict(os.environ, {}, clear=True):
         with patch("env_validator.get_secret_from_sm", return_value=None):
-            with patch("env_validator.logger.critical") as mock_log_crit:
-                sent = send_startup_failure_alert(["CRON_SECRET"])
-                assert sent is False
-                mock_log_crit.assert_called()
-                log_text = mock_log_crit.call_args[0][0]
-                assert "TELEGRAM" in log_text
+            with patch("env_validator.get_firestore_client", return_value=None):
+                with patch("env_validator.logger.critical") as mock_log_crit:
+                    sent = send_startup_failure_alert(["CRON_SECRET"])
+                    assert sent is False
+                    mock_log_crit.assert_called()
+                    log_text = mock_log_crit.call_args[0][0]
+                    assert "TELEGRAM" in log_text
+
+
+def test_send_startup_failure_alert_falls_back_to_firestore_chat_id():
+    mock_family_doc = MagicMock()
+    mock_family_doc.to_dict.return_value = {"telegram_chat_id": "99887766"}
+
+    mock_alert_doc = MagicMock()
+    mock_alert_doc.get.return_value.exists = False
+
+    mock_db = MagicMock()
+    mock_db.collection.side_effect = lambda name: (
+        MagicMock(limit=MagicMock(return_value=MagicMock(stream=MagicMock(return_value=[mock_family_doc]))))
+        if name == "families"
+        else MagicMock(document=MagicMock(return_value=mock_alert_doc))
+    )
+
+    with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "mock_tok", "K_REVISION": "rev-fs-1"}, clear=True):
+        with patch("env_validator.get_secret_from_sm", return_value=None):
+            with patch("env_validator.get_firestore_client", return_value=mock_db):
+                with patch("requests.post") as mock_post:
+                    mock_post.return_value.status_code = 200
+                    sent = send_startup_failure_alert(["CRON_SECRET"])
+                    assert sent is True
+                    payload = mock_post.call_args[1]["json"]
+                    assert payload["chat_id"] == "99887766"
 
 
 @pytest.mark.asyncio

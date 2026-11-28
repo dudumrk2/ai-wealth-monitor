@@ -21,7 +21,6 @@ MANDATORY_ENV_VARS = [
     "ANTHROPIC_API_KEY",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
-    "FIREBASE_STORAGE_BUCKET",
 ]
 
 TELEGRAM_HTTP_TIMEOUT = 2.5
@@ -88,18 +87,35 @@ def get_secret_with_fallback(key: str, project_id: str | None = None) -> str | N
     return None
 
 
+def _get_telegram_chat_id_from_firestore() -> str | None:
+    """Fallback: fetch telegram_chat_id from the first family profile in Firestore."""
+    try:
+        db = get_firestore_client()
+        if not db:
+            return None
+        for doc in db.collection("families").limit(5).stream():
+            data = doc.to_dict() or {}
+            chat_id = str(data.get("telegram_chat_id") or "").strip()
+            if chat_id:
+                logger.info("[ENV_VALIDATOR] Resolved TELEGRAM_CHAT_ID fallback from Firestore family profile.")
+                return chat_id
+    except Exception as e:
+        logger.debug(f"[ENV_VALIDATOR] Firestore telegram_chat_id lookup failed: {e}")
+    return None
+
+
 def send_startup_failure_alert(missing_vars: list[str]) -> bool:
     """
     Send an HTML-escaped Telegram notification to the family chat when startup validation fails.
     Deduplicates across Cloud Run revision retry loops using Firestore.
     """
     bot_token = get_secret_with_fallback("TELEGRAM_BOT_TOKEN")
-    chat_id = get_secret_with_fallback("TELEGRAM_CHAT_ID")
+    chat_id = get_secret_with_fallback("TELEGRAM_CHAT_ID") or _get_telegram_chat_id_from_firestore()
 
     if not bot_token or not chat_id:
         logger.critical(
             "[ENV_VALIDATOR] Cannot send Telegram alert: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID "
-            "is not set in environment or Secret Manager!"
+            "is not set in environment, Secret Manager, or Firestore!"
         )
         return False
 
