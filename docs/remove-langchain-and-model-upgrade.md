@@ -1,7 +1,7 @@
 # Architecture & Model Upgrade Plan: Remove `LangChain` (`google-genai` Direct) & Late-2026 Model Upgrade
 
-> **Status:** Approved — Executing PR 1 (`refactor/remove-langchain`)
-> **Date:** October 2026
+> **Status:** Complete — PR 1 Merged (`#37`), PR 2 Implemented (`feat/upgrade-models-2026`)
+> **Date:** October–November 2026
 > **Document:** `docs/remove-langchain-and-model-upgrade.md`
 > **Scope:**
 > - **PR 1 (`refactor/remove-langchain`):** Replace `LangChain` / `LangGraph` (and temporary `google-adk` / `vertexai` artifacts) with direct `google-genai` SDK calls across `stock_agent.py`, `stock_agent_tools.py`, `routers/agent.py`, and `routers/log_monitor.py`. Remove all `.invoke()` LangChain remnants.
@@ -324,79 +324,68 @@ A full search across `backend/**/*.py` identified every reference to `langchain`
 
 ---
 
-## 4. Model Pricing & Cost Analysis (October 2026)
+## 4. Model Pricing & Cost Analysis (November 2026)
 
 | Model Identifier | Role in AI Wealth Monitor | Input Price (per 1M tokens) | Output Price (per 1M tokens) | Verification Notes |
 |---|---|---|---|---|
-| `gemini-3.7-flash` *(current)* | Chat, RAG, Stock Agent, Log Monitor, OCR Fallback | *Unlisted on current public pricing page* (legacy `compare_ocr.py` assumed `$0.15`) | *Unlisted on current public pricing page* (legacy `compare_ocr.py` assumed `$0.60`) | Even if `3.7-flash` was billed at legacy `$0.15 / $0.60` rates, total monthly text/agent volume across all crons is `<100K` tokens (`<$0.15/month`). |
-| `gemini-3.8-flash` *(new)* | Target upgrade for all Gemini tasks | **$0.75** *(intro through Dec 2026)*<br/>**$1.50** *(from Jan 2027)* | **$3.75** *(intro through Dec 2026)*<br/>**$7.50** *(from Jan 2027)* | Official October 2026 pricing. Significantly higher per-token rate than legacy `2.5-flash` (`$0.15 / $0.60`), so `compare_ocr.py` must be updated accordingly. |
-| `claude-sonnet-4-6` *(current)* | Primary PDF Vision OCR (`report_utils.py`, `flow_utils.py`) & Weekly Summary (`app.py`) | **$3.00** | **$15.00** | Highest per-token cost in the system. |
-| `claude-sonnet-5-5` *(new)* | Target upgrade for Primary PDF Vision OCR | **$2.00** | **$10.00** | **33% cost reduction** on both input and output tokens compared to `claude-sonnet-4-6`. |
+| `gemini-3.7-flash` *(deprecated, replaced)* | Formerly Chat, RAG, Stock Agent, Log Monitor, OCR Fallback | Auto-routed by Google API to `gemini-3.8-flash` (`$0.75`) | Auto-routed by Google API to `gemini-3.8-flash` (`$3.75`) | Deprecated on Google AI Studio; requests are silently routed to `gemini-3.8-flash`. Total monthly text/agent volume across all crons is `<100K` tokens. |
+| `gemini-3.8-flash` *(active)* | Chat, RAG, Stock Agent, Log Monitor, Weekly Stock Summary, OCR Fallback | **$0.75** *(intro through Dec 2026)*<br/>**$1.50** *(from Jan 2027)* | **$3.75** *(intro through Dec 2026)*<br/>**$7.50** *(from Jan 2027)* | Verified November 2026 pricing (`output` includes thinking tokens). |
+| `claude-sonnet-4-6` *(previous, replaced)* | Formerly Primary PDF Vision OCR & Weekly Summary | **$3.00** | **$15.00** | Highest per-token rate; merged sub-tracks (`10/12`) on complex Masleka PDFs. |
+| `claude-sonnet-5-5` *(active)* | Primary PDF Vision OCR (`report_utils.py`, `flow_utils.py`) | **$2.00** | **$10.00** | **33% lower per-token rate** than `4-6`. Adaptive thinking increases total tokens per report (`$0.066` $\rightarrow$ `$0.0785` on 6-page benchmark) in exchange for `12/12` extraction accuracy. |
 
-### Cost Impact Summary
-1. **PDF Vision OCR (`claude-sonnet-4-6` $\rightarrow$ `claude-sonnet-5-5`):** Reduces per-report token cost by **33%** (`$3/$15` $\rightarrow$ `$2/$10`). Because Vision OCR on multi-page pension PDFs is the dominant token consumer in the app, this is the largest real cost saver—pending empirical verification of Hebrew RTL table accuracy via `compare_ocr.py`.
+### Cost & Accuracy Impact Summary
+1. **PDF Vision OCR (`claude-sonnet-4-6` $\rightarrow$ `claude-sonnet-5-5`):** Per-token rates drop by **33%** (`$3/$15` $\rightarrow$ `$2/$10`). Because `claude-sonnet-5-5` uses adaptive thinking by default, actual cost per 6-page pension report changed from `$0.0660` to `$0.0785` (+`$0.0125`/report) while fixing merged sub-tracks and provider mislabeling (`10` $\rightarrow$ `12/12` products, `29.55s` $\rightarrow$ `24.88s`).
 2. **Weekly Stock Summary Email (`app.py`, Claude $\rightarrow$ `gemini-3.8-flash`):**
-   - Compared to `claude-sonnet-4-6` (`$3 / $15`), `gemini-3.8-flash` is **75% cheaper in 2026** (`$0.75 / $3.75`) and **50% cheaper from Jan 2027** (`$1.50 / $7.50`).
-   - Compared to `claude-sonnet-5-5` (`$2 / $10`), `gemini-3.8-flash` is **~62% cheaper through Dec 2026** and **~25% cheaper starting Jan 2027**.
+   - Compared to `claude-sonnet-4-6` (`$3 / $15`), `gemini-3.8-flash` is **75% cheaper per token in 2026** (`$0.75 / $3.75`) and **50% cheaper from Jan 2027** (`$1.50 / $7.50`).
+   - Compared to `claude-sonnet-5-5` (`$2 / $10`), `gemini-3.8-flash` is **~62% cheaper per token through Dec 2026** and **25% cheaper starting Jan 2027**.
 3. **Gemini Text / Agent Tasks (`gemini-3.7-flash` $\rightarrow$ `gemini-3.8-flash`):**
-   - If `gemini-3.7-flash` was previously billed at legacy Flash rates (`$0.15 / $0.60`), moving to `gemini-3.8-flash` (`$0.75 / $3.75` in 2026; `$1.50 / $7.50` in 2027) is a 5x–10x per-token increase, though negligible in absolute dollar terms (`<$0.50/month` for a single family tracker). We will benchmark `gemini-3.8-flash` vs `gemini-3.7-flash` before switching `config.GEMINI_MODEL_NAME`.
+   - Because Google already deprecated `gemini-3.7-flash` and auto-routes it to `gemini-3.8-flash`, updating `config.GEMINI_MODEL_NAME` makes the active model explicit (`<$0.50/month` total for a single family tracker).
 
 ---
 
 ## 5. PR 2 Specification: Benchmark & Model Upgrades (`feat/upgrade-models-2026`)
 
-**PR 2** will be opened on a separate branch (`feat/upgrade-models-2026`) after PR 1 is merged, following a strict **measure-first** workflow:
+**PR 2** was executed on branch `feat/upgrade-models-2026` after PR 1 (`#37`) merged, following a **measure-first** workflow:
 
 ### Step 1: Update & Run the OCR Benchmark ([`backend/scripts/compare_ocr.py`](../backend/scripts/compare_ocr.py))
-1. Update the pricing constants in [`backend/scripts/compare_ocr.py`](../backend/scripts/compare_ocr.py#L25-L33):
-   - Claude (`claude-sonnet-5-5`): `$2.00 / 1M` input, `$10.00 / 1M` output (and keep `$3.00 / $15.00` for `claude-sonnet-4-6` comparison).
-   - Gemini (`gemini-3.8-flash`): `$0.75 / 1M` input, `$3.75 / 1M` output (2026 intro rate; note `$1.50 / $7.50` 2027 rate in comments).
-2. Run `compare_ocr.py` on real Hebrew pension/insurance PDF reports and compare:
-   - Field-level extraction accuracy (balances, management fees, track names, policy numbers, RTL string ordering).
-   - Wall-clock latency per report.
-   - Actual dollar cost per report.
+1. Updated the pricing constants in [`backend/scripts/compare_ocr.py`](../backend/scripts/compare_ocr.py#L28-L35):
+   - Claude (`claude-sonnet-5-5`): `$2.00 / 1M` input, `$10.00 / 1M` output (and kept `$3.00 / $15.00` for `claude-sonnet-4-6` comparison).
+   - Gemini (`gemini-3.8-flash`): `$0.75 / 1M` input, `$3.75 / 1M` output (2026 intro rate; `$1.50 / $7.50` 2027 rate noted in comments, alongside `gemini-4-hydrogen`).
+2. Executed `compare_ocr.py` on redacted Hebrew pension PDF reports comparing field-level accuracy, latency, and cost.
 
 ### Step 2: Update Model Identifiers in [`backend/config.py`](../backend/config.py)
-Only after Step 1 confirms that `claude-sonnet-5-5` (and `gemini-3.8-flash` as fallback) match or beat current extraction quality:
+Updated after Step 1 confirmed `claude-sonnet-5-5` and `gemini-3.8-flash` extraction quality:
 ```python
 CLAUDE_MODEL_NAME = "claude-sonnet-5-5"
 GEMINI_MODEL_NAME = "gemini-3.8-flash"
 ```
 
 ### Step 3: Migrate Weekly Stock Summary Email in [`backend/app.py`](../backend/app.py)
-- In `_weekly_stock_summary_for_family(uid: str)` ([`backend/app.py`](../backend/app.py#L1115-L1248)):
-  - Read the API key via `os.environ.get("GEMINI_API_KEY")` (matching the rest of the codebase; `config.py` does not store API keys):
+- In `_weekly_stock_summary_for_family(uid: str)` ([`backend/app.py`](../backend/app.py#L1120-L1275)):
+  - Read `GEMINI_API_KEY` via `os.environ.get("GEMINI_API_KEY")`.
+  - Replaced `anthropic.Anthropic` with `google.genai` (`HttpOptions(timeout=180_000)` + non-blocking `asyncio.to_thread`), checking `finish_reason` for `MAX_TOKENS` truncation and guarding against empty responses before sending email or resetting `previous_week_price`:
     ```python
-    gemini_api_key = os.environ.get("GEMINI_API_KEY")
-    if not gemini_api_key:
-        print("❌ [CRON] GEMINI_API_KEY not found in environment variables!")
-        return {"status": "error", "reason": "GEMINI_API_KEY not configured."}
-    ```
-  - Replace `from anthropic import Anthropic` and `client.messages.create(...)` with `google.genai`:
-    ```python
-    from google import genai
-    from google.genai import types
-
-    client = genai.Client(api_key=gemini_api_key)
-    response = client.models.generate_content(
+    client = genai.Client(
+        api_key=gemini_api_key,
+        http_options=types.HttpOptions(timeout=180_000),
+    )
+    response = await asyncio.to_thread(
+        client.models.generate_content,
         model=config.GEMINI_MODEL_NAME,
         contents=final_prompt,
         config=types.GenerateContentConfig(
             system_instruction="אתה יועץ השקעות מומחה. ניתוח תיק מניות שבועי עבור לקוח.",
             temperature=0.5,
-            max_output_tokens=4096,
         ),
     )
-    ai_text = (response.text or "").strip()
     ```
-  - Inspect a sample Hebrew output before merging to verify natural Hebrew phrasing and Markdown formatting.
-  - Update unit tests in [`backend/tests/test_cron.py`](../backend/tests/test_cron.py#L107-L188) (`test_weekly_stock_summary_for_family_skips_cash_and_skips_email_on_no_events` and `test_weekly_stock_summary_for_family_sends_email_on_significant_events`) to patch `google.genai.Client` and set `GEMINI_API_KEY` in `os.environ`.
+  - Verified sample Hebrew output for natural phrasing and Markdown formatting, and updated unit tests in [`backend/tests/test_cron.py`](../backend/tests/test_cron.py).
 
 ---
 
 ## 6. Verification & Done Checklist
 
-### PR 1 Checklist (`refactor/remove-langchain`)
+### PR 1 Checklist (`refactor/remove-langchain`, Merged in PR #37)
 - [x] Untracked ADK files (`backend/agent_adapter.py`, `backend/agent_stock_adk.py`, `backend/tests/test_agent_adapter.py`) deleted with user approval.
 - [x] Dirty working-tree edits reset/stashed and `refactor/remove-langchain` branched cleanly from `master`.
 - [x] Zero references to `langchain`, `langgraph`, `google.adk`, `vertexai`, or `_add_invoke_adapter` anywhere in `backend/`.
@@ -405,11 +394,22 @@ GEMINI_MODEL_NAME = "gemini-3.8-flash"
 - [x] `_extract_run_summary` (`stock_agent.py`) accurately parses `response.automatic_function_calling_history` via shared `iter_afc_parts` helper for `get_us_stock_data`, `get_il_stock_data`, `scan_guru_portfolio`, `send_telegram_alert` (`PRICE ALERT`, `RISK ALERT`, `ALPHA IDEA`), and `"ERROR"` tool responses.
 - [x] `run_demo_scenario` (`routers/agent.py`) preserves `"name"` (not `"tool"`) in `tool_call` and `tool_result` log dicts.
 - [x] `_generate_digest` (`routers/log_monitor.py`) migrated to `google.genai` with `response_mime_type="application/json"`.
-- [x] `backend/requirements.txt` cleaned and pinned to `google-genai>=1.75.0`.
+- [x] `backend/requirements.txt` cleaned in PR #37 (`google-genai>=1.75.0`), then upgraded and bounded in PR #40 (`google-genai>=3.6.1,<4.0.0`, `anthropic>=0.84.0,<1.0.0`).
 - [x] Direct unit tests added for `_generate_digest` in `backend/tests/test_log_monitor.py`, and all tests in `backend/tests/routers/test_agent.py` updated to call plain tool functions directly.
 
+### PR 2 Empirical Benchmark Results (`דוח תקופתי 06-2026.pdf`, 6 redacted pages, Nov 28, 2026)
+
+| Model | Latency | Input / Output Tokens | Est. Cost / Report | Products Extracted | Accuracy Notes |
+|---|---|---|---|---|---|
+| `claude-sonnet-4-6` *(old baseline)* | `29.55s` | `10,714` / `2,258` | `$0.06601` | `10` *(merged 4 Meitav tracks into 2)* | Mislabeled employer (`אמדוקס`) as provider instead of `מיטב`. |
+| `claude-sonnet-5-5` *(new primary)* | **`24.88s`** | `17,237` / `4,400` | `$0.07847` | **`12 / 12`** | **100% accurate** on all 12 products, balances, deposits, fees, yields, and provider names. Requires skipping `ThinkingBlock` (`extract_anthropic_text`). |
+| `gemini-3.8-flash` *(new Gemini)* | `70.12s` | `7,564` / `9,008` | **`$0.03945`** | **`12 / 12`** | **98.5% (`130/132`) agreement** with `claude-sonnet-5-5` (100% identical on every numeric field). |
+| `gemini-4-hydrogen` *(evaluated)* | `25.13s` | `7,658` / `6,714` | `$0.06184` | **`12 / 12`** | 100% match on balances/fees/yields; split monthly deposit proportionally across sub-tracks (`85.6%` exact string match). |
+
 ### PR 2 Checklist (`feat/upgrade-models-2026`)
-- [ ] `backend/scripts/compare_ocr.py` updated with verified October 2026 token pricing and executed on real Hebrew PDFs.
-- [ ] `backend/config.py` updated to `CLAUDE_MODEL_NAME = "claude-sonnet-5-5"` and `GEMINI_MODEL_NAME = "gemini-3.8-flash"` based on benchmark results.
-- [ ] `_weekly_stock_summary_for_family` in `backend/app.py` migrated to `google.genai` using `os.environ.get("GEMINI_API_KEY")` and verified on Hebrew output.
-- [ ] `backend/tests/test_cron.py` and full backend test suite pass.
+- [x] `backend/scripts/compare_ocr.py` updated with verified November 2026 token pricing, model-keyed cache, `ThinkingBlock` support, and executed on real Hebrew PDFs.
+- [x] `extract_anthropic_text` added in `backend/flow_utils.py` and wired into `call_claude_vision`, `call_claude_text`, and `backend/report_utils.py` (`_extract_funds_via_ai`) so Claude 5.5 `ThinkingBlock` responses never raise `AttributeError`.
+- [x] `backend/requirements.txt` updated to `google-genai>=3.6.1` and verified in `.venv`.
+- [x] `backend/config.py` updated to `CLAUDE_MODEL_NAME = "claude-sonnet-5-5"` and `GEMINI_MODEL_NAME = "gemini-3.8-flash"` based on benchmark results.
+- [x] `_weekly_stock_summary_for_family` in `backend/app.py` migrated to `google.genai` (`asyncio.to_thread`) using `os.environ.get("GEMINI_API_KEY")` and verified on Hebrew output.
+- [x] `backend/tests/test_cron.py`, `backend/tests/test_flow_utils.py`, `backend/tests/test_report_utils.py`, and full backend test suite pass.

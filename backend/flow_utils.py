@@ -133,6 +133,16 @@ def _extract_and_parse_json(raw_text: str) -> dict | list:
     raise ValueError("Invalid JSON")
 
 
+def extract_anthropic_text(response) -> str:
+    """Extract concatenated text from Anthropic content blocks, skipping ThinkingBlock / non-text blocks."""
+    parts = [
+        block.text
+        for block in (getattr(response, "content", None) or [])
+        if isinstance(getattr(block, "text", None), str)
+    ]
+    return "\n".join(parts).strip()
+
+
 def call_claude_vision(api_key: str, images_b64: list[str], prompt: str) -> dict:
     """
     Sends base64 images and a prompt to Claude Vision and returns parsed JSON.
@@ -152,23 +162,31 @@ def call_claude_vision(api_key: str, images_b64: list[str], prompt: str) -> dict
         
     content_blocks.append({"type": "text", "text": prompt})
 
+    # Note: claude-sonnet-5-5 enables adaptive thinking by default (emitting ThinkingBlock + TextBlock).
+    # max_tokens covers both thinking and JSON output; do NOT pass `temperature` while thinking is active.
     print(f"🧠 [FLOW_UTILS] Sending {min(len(images_b64), 20)} images to Claude...")
     start_time = time.time()
     response = client.messages.create(
         model=config.CLAUDE_MODEL_NAME,
-        max_tokens=8192,
+        max_tokens=16384,
         messages=[{"role": "user", "content": content_blocks}],
+        timeout=180.0,
     )
     duration = time.time() - start_time
-    print(f"✅ [FLOW_UTILS] Claude responded successfully in {duration:.2f}s")
+    stop_reason = getattr(response, "stop_reason", None)
+    print(f"✅ [FLOW_UTILS] Claude responded successfully in {duration:.2f}s (stop_reason={stop_reason})")
 
-    response_text = response.content[0].text.strip()
+    if stop_reason == "max_tokens":
+        logger.error("[FLOW_UTILS] Claude Vision hit max_tokens (16384); JSON output is truncated.")
+        raise ValueError("Claude Vision response truncated at max_tokens")
+
+    response_text = extract_anthropic_text(response)
     
     try:
         return _extract_and_parse_json(response_text)
     except Exception as e:
-        logger.error(f"[FLOW_UTILS] Failed to parse Claude Vision JSON: {e}\nRaw Response (first 500 chars):\n{response_text[:500]}")
-        print(f"💥 [FLOW_UTILS] Failed to parse Claude JSON: {e}\nRaw Response:\n{response_text[:300]}")
+        logger.error(f"[FLOW_UTILS] Failed to parse Claude Vision JSON (stop_reason={stop_reason}): {e}\nRaw Response (first 500 chars):\n{response_text[:500]}")
+        print(f"💥 [FLOW_UTILS] Failed to parse Claude JSON (stop_reason={stop_reason}): {e}\nRaw Response:\n{response_text[:300]}")
         raise ValueError("Invalid JSON returned by Claude Vision")
 
 
@@ -178,24 +196,31 @@ def call_claude_text(api_key: str, sys_prompt: str, user_prompt: str) -> list | 
     """
     client = _load_anthropic()(api_key=api_key)
     
+    # Note: do NOT pass `temperature` here — claude-sonnet-5-5 enables adaptive thinking by default.
     print("🧠 [FLOW_UTILS] Sending text prompt to Claude...")
     start_time = time.time()
     response = client.messages.create(
         model=config.CLAUDE_MODEL_NAME,
-        max_tokens=8192,
+        max_tokens=16384,
         system=sys_prompt,
-        messages=[{"role": "user", "content": user_prompt}]
+        messages=[{"role": "user", "content": user_prompt}],
+        timeout=180.0,
     )
     duration = time.time() - start_time
-    print(f"✅ [FLOW_UTILS] Claude responded successfully in {duration:.2f}s")
+    stop_reason = getattr(response, "stop_reason", None)
+    print(f"✅ [FLOW_UTILS] Claude responded successfully in {duration:.2f}s (stop_reason={stop_reason})")
+
+    if stop_reason == "max_tokens":
+        logger.error("[FLOW_UTILS] Claude Text hit max_tokens (16384); JSON output is truncated.")
+        raise ValueError("Claude Text response truncated at max_tokens")
     
-    response_text = response.content[0].text.strip()
+    response_text = extract_anthropic_text(response)
     
     try:
         return _extract_and_parse_json(response_text)
     except Exception as e:
-        logger.error(f"[FLOW_UTILS] Failed to parse Claude Text JSON: {e}\nRaw Response (first 500 chars):\n{response_text[:500]}")
-        print(f"💥 [FLOW_UTILS] Failed to parse Claude JSON: {e}")
+        logger.error(f"[FLOW_UTILS] Failed to parse Claude Text JSON (stop_reason={stop_reason}): {e}\nRaw Response (first 500 chars):\n{response_text[:500]}")
+        print(f"💥 [FLOW_UTILS] Failed to parse Claude JSON (stop_reason={stop_reason}): {e}")
         raise ValueError("Invalid JSON returned by Claude")
 
 

@@ -1,6 +1,6 @@
 # AI Model Definitions
-CLAUDE_MODEL_NAME = "claude-sonnet-4-6"
-GEMINI_MODEL_NAME = "gemini-3.7-flash"
+CLAUDE_MODEL_NAME = "claude-sonnet-5-5"
+GEMINI_MODEL_NAME = "gemini-3.8-flash"
 
 
 # Document Parsing Settings

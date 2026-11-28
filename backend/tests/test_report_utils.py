@@ -92,3 +92,40 @@ def test_redact_and_render_pdf_skips_first_page_when_long_enough(monkeypatch):
         doc.new_page()
     result = _redact_and_render_pdf(doc, [])
     assert len(result) == 2
+
+
+def test_extract_funds_via_ai_handles_thinking_block():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, patch
+    from report_utils import _extract_funds_via_ai
+
+    thinking_block = SimpleNamespace(type="thinking", thinking="Analyzing Hebrew columns...")
+    text_block = SimpleNamespace(
+        type="text",
+        text='{"products": [{"product_type": "פנסיה", "provider_name": "מיטב", "track_name": "מניות", "balance": 50000}]}',
+    )
+    fake_response = SimpleNamespace(content=[thinking_block, text_block])
+
+    with patch("anthropic.Anthropic") as mock_anthropic_cls:
+        mock_anthropic_cls.return_value.messages.create.return_value = fake_response
+        funds = _extract_funds_via_ai(["ZmFrZV9wbmdfYnl0ZXM="], "fake-key", "src1")
+
+    assert len(funds) == 1
+    assert funds[0]["category"] == "pension"
+    assert funds[0]["provider_name"] == "מיטב"
+    assert funds[0]["balance"] == pytest.approx(50000.0)
+
+
+def test_extract_funds_via_ai_raises_on_max_tokens_truncation():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from report_utils import _extract_funds_via_ai
+
+    fake_response = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text='{"products": [')],
+        stop_reason="max_tokens",
+    )
+    with patch("anthropic.Anthropic") as mock_anthropic_cls:
+        mock_anthropic_cls.return_value.messages.create.return_value = fake_response
+        with pytest.raises(ValueError, match="truncated at max_tokens"):
+            _extract_funds_via_ai(["ZmFrZV9wbmdfYnl0ZXM="], "fake-key", "src1")

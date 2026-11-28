@@ -79,11 +79,13 @@ def test_call_claude_vision_strips_json_fence_and_parses(monkeypatch):
 
     assert result == {"key": "value"}
     call_args = mock_client.messages.create.call_args[1]
-    assert call_args["max_tokens"] == 8192
+    assert call_args["max_tokens"] == 16384
+    assert call_args["timeout"] == 180.0
 
 
 def test_call_claude_vision_raises_on_invalid_json(monkeypatch):
     fake_response = MagicMock()
+    fake_response.stop_reason = "end_turn"
     fake_response.content = [MagicMock(text="This is not JSON at all")]
 
     mock_client = MagicMock()
@@ -92,6 +94,59 @@ def test_call_claude_vision_raises_on_invalid_json(monkeypatch):
 
     with pytest.raises(ValueError, match="Invalid JSON"):
         flow_utils.call_claude_vision("fake-key", ["b64data"], "prompt")
+
+
+def test_call_claude_vision_skips_thinking_blocks(monkeypatch):
+    from types import SimpleNamespace
+
+    # Claude 5.5 returns a ThinkingBlock (without .text) before the TextBlock
+    thinking_block = SimpleNamespace(type="thinking", thinking="Let me inspect the table...")
+    text_block = SimpleNamespace(type="text", text='```json\n{"products": [{"balance": 1000}]}\n```')
+    fake_response = SimpleNamespace(content=[thinking_block, text_block], stop_reason="end_turn")
+
+    mock_client = MagicMock()
+    mock_client.messages.create.return_value = fake_response
+    monkeypatch.setattr(flow_utils, "Anthropic", lambda api_key: mock_client)
+
+    result = flow_utils.call_claude_vision("fake-key", ["b64data"], "prompt")
+    assert result == {"products": [{"balance": 1000}]}
+
+
+def test_call_claude_vision_raises_on_max_tokens_truncation(monkeypatch):
+    from types import SimpleNamespace
+
+    fake_response = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text='{"products": [')],
+        stop_reason="max_tokens",
+    )
+    mock_client = MagicMock()
+    mock_client.messages.create.return_value = fake_response
+    monkeypatch.setattr(flow_utils, "Anthropic", lambda api_key: mock_client)
+
+    with pytest.raises(ValueError, match="truncated at max_tokens"):
+        flow_utils.call_claude_vision("fake-key", ["b64data"], "prompt")
+
+
+def test_extract_anthropic_text_edge_cases():
+    from types import SimpleNamespace
+
+    assert flow_utils.extract_anthropic_text(None) == ""
+    assert flow_utils.extract_anthropic_text(SimpleNamespace(content=None)) == ""
+    assert flow_utils.extract_anthropic_text(SimpleNamespace(content=[])) == ""
+
+    # Thinking-only response returns empty string
+    thinking_only = SimpleNamespace(content=[SimpleNamespace(type="thinking", thinking="hmm")])
+    assert flow_utils.extract_anthropic_text(thinking_only) == ""
+
+    # Multiple text blocks concatenated cleanly
+    multi = SimpleNamespace(
+        content=[
+            SimpleNamespace(type="thinking", thinking="step 1"),
+            SimpleNamespace(type="text", text="part A"),
+            SimpleNamespace(type="text", text="part B"),
+        ]
+    )
+    assert flow_utils.extract_anthropic_text(multi) == "part A\npart B"
 
 
 # ── call_gemini_json ──────────────────────────────────────────────────────────

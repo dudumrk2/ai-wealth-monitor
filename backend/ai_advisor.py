@@ -7,7 +7,7 @@ from flow_utils import call_gemini_json
 
 def generate_action_items(family_portfolio: dict, market_data: dict, family_profile: dict):
     """
-    Generate actionable financial recommendations using Gemini 2.0 Flash.
+    Generate actionable financial recommendations using the configured Gemini model.
     Shared logic for manual refreshes, inbox processing, and automated reports.
     """
     print("\n🤖 [AI_ADVISOR] Starting Action Item generation via Gemini...")
