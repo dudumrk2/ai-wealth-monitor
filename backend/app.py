@@ -1134,7 +1134,10 @@ async def _weekly_stock_summary_for_family(uid: str) -> dict:
             return {"status": "error", "reason": "GEMINI_API_KEY not configured."}
         
         print(f"🤖 [CRON-AI] Initializing Gemini client with model: {config.GEMINI_MODEL_NAME}")
-        client = genai.Client(api_key=gemini_api_key)
+        client = genai.Client(
+            api_key=gemini_api_key,
+            http_options=types.HttpOptions(timeout=180_000),
+        )
         
         family_profile = db_manager.get_family_profile(uid)
         if not family_profile: 
@@ -1222,10 +1225,23 @@ async def _weekly_stock_summary_for_family(uid: str) -> dict:
             ),
         )
         
+        candidates = list(getattr(response, "candidates", None) or [])
+        finish_reason = getattr(candidates[0], "finish_reason", None) if candidates else None
+        finish_reason_name = getattr(finish_reason, "name", str(finish_reason)) if finish_reason is not None else None
+        prompt_feedback = getattr(response, "prompt_feedback", None)
+
+        if finish_reason_name == "MAX_TOKENS":
+            print(f"❌ [CRON] Truncated AI response (finish_reason=MAX_TOKENS) for {uid} — aborting email and preserving previous_week_price")
+            return {"status": "error", "reason": "truncated_ai_response"}
+
         ai_text = (response.text or "").strip()
 
         if not ai_text:
-            print(f"❌ [CRON] Empty AI response for {uid} — aborting email and preserving previous_week_price")
+            print(
+                f"❌ [CRON] Empty AI response for {uid} "
+                f"(finish_reason={finish_reason_name}, prompt_feedback={prompt_feedback}) — "
+                f"aborting email and preserving previous_week_price"
+            )
             return {"status": "error", "reason": "empty_ai_response"}
 
         if ai_text == "NO_SIGNIFICANT_EVENTS":

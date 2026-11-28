@@ -88,12 +88,19 @@ def _extract_funds_via_ai(redacted_images_b64: list[str], api_key: str, source_i
         })
     content_blocks.append({"type": "text", "text": "חלץ את כל המוצרים הפיננסיים מהדפים האלה. החזר JSON תקני בלבד."})
 
+    # Note: claude-sonnet-5-5 enables adaptive thinking by default; do NOT pass `temperature` here.
     response = anthropic_client.messages.create(
         model=config.CLAUDE_MODEL_NAME,
         max_tokens=16384,
         system=EXTRACTION_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": content_blocks}],
+        timeout=180.0,
     )
+
+    stop_reason = getattr(response, "stop_reason", None)
+    if stop_reason == "max_tokens":
+        logger.error("[REPORT_UTILS] Anthropic extraction hit max_tokens (16384); JSON output is truncated.")
+        raise ValueError("Anthropic response truncated at max_tokens")
 
     response_text = extract_anthropic_text(response)
     response_text = re.sub(r'^```(?:json)?\s*', '', response_text, flags=re.MULTILINE)

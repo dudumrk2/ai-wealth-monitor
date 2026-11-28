@@ -29,6 +29,7 @@ PRICING: dict[str, dict[str, float]] = {
     "claude-sonnet-4-6": {"input_per_m": 3.00, "output_per_m": 15.00},
     "claude-sonnet-5-5": {"input_per_m": 2.00, "output_per_m": 10.00},
     "claude-haiku-5-5": {"input_per_m": 0.10, "output_per_m": 0.50},
+    # gemini-3.7-flash is deprecated and auto-routed by Google API to gemini-3.8-flash rates
     "gemini-3.7-flash": {"input_per_m": 0.75, "output_per_m": 3.75},
     "gemini-3.8-flash": {"input_per_m": 0.75, "output_per_m": 3.75},
     "gemini-4-hydrogen": {"input_per_m": 1.50, "output_per_m": 7.50},
@@ -38,7 +39,7 @@ PRICING: dict[str, dict[str, float]] = {
 def _estimate_cost(model_id: str, input_tokens: int, output_tokens: int) -> float:
     rates = PRICING.get(model_id)
     if not rates:
-        # Fallback by vendor prefix if testing an unlisted variant
+        print(f"⚠️ [BENCHMARK] Model '{model_id}' not in PRICING table — using fallback vendor rates.")
         rates = (
             {"input_per_m": 2.00, "output_per_m": 10.00}
             if model_id.startswith("claude")
@@ -109,6 +110,7 @@ def run_claude_ocr(redacted_images_b64: list[str], api_key: str, model_id: str) 
         max_tokens=16384,
         system=report_utils.EXTRACTION_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": content_blocks}],
+        timeout=180.0,
     )
     duration = time.time() - start_time
 
@@ -174,9 +176,9 @@ def run_gemini_ocr(
             duration = time.time() - start_time
 
             usage = getattr(response, "usage_metadata", None)
-            input_tokens = getattr(usage, "prompt_token_count", 0) if usage else 0
-            output_tokens = getattr(usage, "candidates_token_count", 0) if usage else 0
-            thoughts_tokens = getattr(usage, "thoughts_token_count", 0) or 0 if usage else 0
+            input_tokens = (getattr(usage, "prompt_token_count", 0) or 0) if usage else 0
+            output_tokens = (getattr(usage, "candidates_token_count", 0) or 0) if usage else 0
+            thoughts_tokens = (getattr(usage, "thoughts_token_count", 0) or 0) if usage else 0
             billed_output_tokens = output_tokens + thoughts_tokens
 
             cost = _estimate_cost(model_id, input_tokens, billed_output_tokens)

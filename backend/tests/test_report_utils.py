@@ -114,3 +114,18 @@ def test_extract_funds_via_ai_handles_thinking_block():
     assert funds[0]["category"] == "pension"
     assert funds[0]["provider_name"] == "מיטב"
     assert funds[0]["balance"] == pytest.approx(50000.0)
+
+
+def test_extract_funds_via_ai_raises_on_max_tokens_truncation():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from report_utils import _extract_funds_via_ai
+
+    fake_response = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text='{"products": [')],
+        stop_reason="max_tokens",
+    )
+    with patch("anthropic.Anthropic") as mock_anthropic_cls:
+        mock_anthropic_cls.return_value.messages.create.return_value = fake_response
+        with pytest.raises(ValueError, match="truncated at max_tokens"):
+            _extract_funds_via_ai(["ZmFrZV9wbmdfYnl0ZXM="], "fake-key", "src1")
