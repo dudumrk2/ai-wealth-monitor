@@ -25,6 +25,7 @@ MANDATORY_ENV_VARS = [
 ]
 
 TELEGRAM_HTTP_TIMEOUT = 2.5
+SECRET_MANAGER_TIMEOUT = 5.0
 DEFAULT_PROJECT_ID = "finance-family-management"
 
 _sm_client = None
@@ -58,7 +59,10 @@ def get_secret_from_sm(key: str, project_id: str | None = None) -> str | None:
         client = _get_sm_client()
         target_project = project_id or os.getenv("GOOGLE_CLOUD_PROJECT") or DEFAULT_PROJECT_ID
         name = f"projects/{target_project}/secrets/{key}/versions/latest"
-        response = client.access_secret_version(request={"name": name})
+        response = client.access_secret_version(
+            request={"name": name},
+            timeout=SECRET_MANAGER_TIMEOUT,
+        )
         val = response.payload.data.decode("UTF-8").strip()
         return val if val else None
     except Exception as e:

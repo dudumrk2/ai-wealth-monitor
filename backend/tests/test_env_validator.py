@@ -157,3 +157,16 @@ async def test_app_lifespan_invokes_validate_environment():
     with patch("app.validate_environment") as mock_validate:
         async with backend_app.lifespan(backend_app.app):
             mock_validate.assert_called_once_with(fail_fast=True)
+
+
+def test_get_secret_from_sm_uses_explicit_timeout():
+    from env_validator import get_secret_from_sm, SECRET_MANAGER_TIMEOUT
+    mock_client = MagicMock()
+    mock_client.access_secret_version.return_value.payload.data = b"secret_val"
+    with patch("env_validator._get_sm_client", return_value=mock_client):
+        val = get_secret_from_sm("CRON_SECRET", project_id="test-proj")
+        assert val == "secret_val"
+        mock_client.access_secret_version.assert_called_once_with(
+            request={"name": "projects/test-proj/secrets/CRON_SECRET/versions/latest"},
+            timeout=SECRET_MANAGER_TIMEOUT,
+        )
