@@ -1,0 +1,23 @@
+# Exclude local env files, PDFs, benchmark caches, and tests from Cloud Build uploads
+.venv/
+.env
+.env.*
+*.env
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+tests/
+.git/
+credentials.json
+# Note: serviceAccountKey.json is intentionally included per .dockerignore for cross-project Firestore access
+data/
+local_inbox/
+*.pdf
+*.xlsx
+*.csv
+scripts/.cache_*
+scripts/ocr_benchmark_*
+.vscode/
+.idea/
+*.log

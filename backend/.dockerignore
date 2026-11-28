@@ -1,11 +1,15 @@
 # Environments
 .venv/
 .env
+.env.*
+*.env
 
 # Python
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+tests/
 
 # Git
 .git
@@ -17,9 +21,14 @@ __pycache__/
 credentials.json
 # serviceAccountKey.json (allowing this to be bundled to Cloud Run for cross-project access!)
 
-# Local Data and Inbox
+# Local Data, Benchmarks, and Inbox
 data/
 local_inbox/
+*.pdf
+*.xlsx
+*.csv
+scripts/.cache_*
+scripts/ocr_benchmark_*
 
 # IDEs
 .vscode/
