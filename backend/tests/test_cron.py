@@ -144,10 +144,40 @@ async def test_weekly_stock_summary_for_family_skips_cash_and_skips_email_on_no_
         prompt_used = call_kwargs["contents"]
         assert "AAPL" in prompt_used
         assert "CASH_ILS" not in prompt_used
-        assert call_kwargs["config"].max_output_tokens == 4096
+        assert call_kwargs["config"].temperature == 0.5
         
         # Verify Gmail service was not called
         mock_gmail.assert_not_called()
+
+
+@pytest.mark.skipif(not _APP_IMPORTED, reason="app.py could not be imported")
+@pytest.mark.asyncio
+async def test_weekly_stock_summary_for_family_aborts_on_empty_ai_response():
+    from app import _weekly_stock_summary_for_family
+    with patch("app.db_manager") as mock_db, \
+         patch("google.genai.Client") as mock_genai_client, \
+         patch("app._get_gmail_service") as mock_gmail_service:
+
+        mock_db.get_family_profile.return_value = {
+            "gmail_refresh_token": "some_token",
+            "pii_data": {"member1": {"email": "test@example.com"}}
+        }
+        mock_db.get_family_holdings.return_value = [
+            {"id": "AAPL", "shares": 10, "current_price": 150, "average_cost": 140}
+        ]
+
+        mock_client_instance = MagicMock()
+        mock_genai_client.return_value = mock_client_instance
+        mock_response = MagicMock()
+        mock_response.text = None
+        mock_client_instance.models.generate_content.return_value = mock_response
+
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "fake_key"}):
+            res = await _weekly_stock_summary_for_family("family_1")
+
+        assert res == {"status": "error", "reason": "empty_ai_response"}
+        mock_gmail_service.assert_not_called()
+        mock_db.update_family_holding.assert_not_called()
 
 
 @pytest.mark.skipif(not _APP_IMPORTED, reason="app.py could not be imported")

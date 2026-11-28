@@ -166,7 +166,7 @@ def call_claude_vision(api_key: str, images_b64: list[str], prompt: str) -> dict
     start_time = time.time()
     response = client.messages.create(
         model=config.CLAUDE_MODEL_NAME,
-        max_tokens=8192,
+        max_tokens=16384,
         messages=[{"role": "user", "content": content_blocks}],
     )
     duration = time.time() - start_time
@@ -177,8 +177,9 @@ def call_claude_vision(api_key: str, images_b64: list[str], prompt: str) -> dict
     try:
         return _extract_and_parse_json(response_text)
     except Exception as e:
-        logger.error(f"[FLOW_UTILS] Failed to parse Claude Vision JSON: {e}\nRaw Response (first 500 chars):\n{response_text[:500]}")
-        print(f"💥 [FLOW_UTILS] Failed to parse Claude JSON: {e}\nRaw Response:\n{response_text[:300]}")
+        stop_reason = getattr(response, "stop_reason", None)
+        logger.error(f"[FLOW_UTILS] Failed to parse Claude Vision JSON (stop_reason={stop_reason}): {e}\nRaw Response (first 500 chars):\n{response_text[:500]}")
+        print(f"💥 [FLOW_UTILS] Failed to parse Claude JSON (stop_reason={stop_reason}): {e}\nRaw Response:\n{response_text[:300]}")
         raise ValueError("Invalid JSON returned by Claude Vision")
 
 
@@ -192,7 +193,7 @@ def call_claude_text(api_key: str, sys_prompt: str, user_prompt: str) -> list | 
     start_time = time.time()
     response = client.messages.create(
         model=config.CLAUDE_MODEL_NAME,
-        max_tokens=8192,
+        max_tokens=16384,
         system=sys_prompt,
         messages=[{"role": "user", "content": user_prompt}]
     )

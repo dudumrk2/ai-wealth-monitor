@@ -1219,11 +1219,14 @@ async def _weekly_stock_summary_for_family(uid: str) -> dict:
             config=types.GenerateContentConfig(
                 system_instruction="אתה יועץ השקעות מומחה. ניתוח תיק מניות שבועי עבור לקוח.",
                 temperature=0.5,
-                max_output_tokens=4096,
             ),
         )
         
         ai_text = (response.text or "").strip()
+
+        if not ai_text:
+            print(f"❌ [CRON] Empty AI response for {uid} — aborting email and preserving previous_week_price")
+            return {"status": "error", "reason": "empty_ai_response"}
 
         if ai_text == "NO_SIGNIFICANT_EVENTS":
             print(f"⏭️  [CRON] No significant events for {uid} — skipping email")

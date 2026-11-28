@@ -90,7 +90,7 @@ def _extract_funds_via_ai(redacted_images_b64: list[str], api_key: str, source_i
 
     response = anthropic_client.messages.create(
         model=config.CLAUDE_MODEL_NAME,
-        max_tokens=8192,
+        max_tokens=16384,
         system=EXTRACTION_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": content_blocks}],
     )

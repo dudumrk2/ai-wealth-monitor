@@ -1,6 +1,6 @@
 # Architecture & Model Upgrade Plan: Remove `LangChain` (`google-genai` Direct) & Late-2026 Model Upgrade
 
-> **Status:** Complete — PR 1 Merged (`#37`), Executing PR 2 (`feat/upgrade-models-2026`)
+> **Status:** Complete — PR 1 Merged (`#37`), PR 2 Implemented (`feat/upgrade-models-2026`)
 > **Date:** October–November 2026
 > **Document:** `docs/remove-langchain-and-model-upgrade.md`
 > **Scope:**

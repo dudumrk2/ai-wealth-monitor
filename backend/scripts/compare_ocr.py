@@ -88,6 +88,7 @@ def parse_args():
 
 def run_claude_ocr(redacted_images_b64: list[str], api_key: str, model_id: str) -> dict:
     from anthropic import Anthropic
+    from flow_utils import extract_anthropic_text
 
     client = Anthropic(api_key=api_key)
 
@@ -105,7 +106,7 @@ def run_claude_ocr(redacted_images_b64: list[str], api_key: str, model_id: str) 
     start_time = time.time()
     response = client.messages.create(
         model=model_id,
-        max_tokens=8192,
+        max_tokens=16384,
         system=report_utils.EXTRACTION_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": content_blocks}],
     )
@@ -115,11 +116,7 @@ def run_claude_ocr(redacted_images_b64: list[str], api_key: str, model_id: str) 
     output_tokens = response.usage.output_tokens
     cost = _estimate_cost(model_id, input_tokens, output_tokens)
 
-    raw_text = "\n".join(
-        block.text
-        for block in (getattr(response, "content", None) or [])
-        if isinstance(getattr(block, "text", None), str)
-    ).strip()
+    raw_text = extract_anthropic_text(response)
     clean_text = raw_text.replace("```json", "").replace("```", "").strip()
 
     try:

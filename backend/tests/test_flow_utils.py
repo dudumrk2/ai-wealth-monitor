@@ -79,7 +79,7 @@ def test_call_claude_vision_strips_json_fence_and_parses(monkeypatch):
 
     assert result == {"key": "value"}
     call_args = mock_client.messages.create.call_args[1]
-    assert call_args["max_tokens"] == 8192
+    assert call_args["max_tokens"] == 16384
 
 
 def test_call_claude_vision_raises_on_invalid_json(monkeypatch):
