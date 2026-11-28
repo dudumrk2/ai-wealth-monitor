@@ -19,4 +19,10 @@ PRODUCT_TYPE_TO_CATEGORY: dict[str, str] = {
 # Demo Settings
 import os
 DEMO_UID = "demo-user-12345"
+DEMO_UID_PREFIX = "demo-user"
 DEMO_TOKEN = os.environ.get("DEMO_TOKEN", "demo-token-12345")
+
+
+def is_demo_uid(uid: str) -> bool:
+    """Return True for any demo family UID (e.g. demo-user-12345, demo-user-en)."""
+    return bool(uid) and (uid == DEMO_UID or uid.startswith(DEMO_UID_PREFIX))

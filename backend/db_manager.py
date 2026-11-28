@@ -222,7 +222,7 @@ def get_all_family_uids() -> list:
             .where("gmail_refresh_token", "!=", "")
             .stream()
         )
-        uids = [doc.id for doc in docs if doc.id != config.DEMO_UID]
+        uids = [doc.id for doc in docs if not config.is_demo_uid(doc.id)]
         print(f"✅ [DB_MANAGER] Found {len(uids)} Gmail-enabled family/families (excluding demo).")
         return uids
     except Exception as e:
@@ -559,7 +559,7 @@ def get_all_family_uids_for_holdings() -> list:
     try:
         # We use select(['__name__']) to only fetch document IDs to save bandwidth
         docs = db.collection("families").select(['__name__']).stream()
-        return [doc.id for doc in docs if doc.id != config.DEMO_UID]
+        return [doc.id for doc in docs if not config.is_demo_uid(doc.id)]
     except Exception as e:
         print(f"💥 [DB_MANAGER] Error fetching all family UIDs: {e}")
         return []
