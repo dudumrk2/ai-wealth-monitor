@@ -136,3 +136,31 @@ def test_get_market_cache_returns_none_when_stale(monkeypatch):
     monkeypatch.setattr(db_manager, "db", fake_db)
 
     assert db_manager.get_market_cache("track") is None
+
+
+# ---------------------------------------------------------------------------
+# get_all_family_uids / get_all_family_uids_for_holdings — demo exclusion
+# ---------------------------------------------------------------------------
+
+def _make_doc(doc_id: str) -> MagicMock:
+    doc = MagicMock()
+    doc.id = doc_id
+    return doc
+
+
+def test_get_all_family_uids_excludes_all_demo_users(monkeypatch):
+    fake_db = MagicMock()
+    docs = [_make_doc("real-uid-1"), _make_doc("demo-user-12345"), _make_doc("demo-user-en")]
+    fake_db.collection.return_value.where.return_value.stream.return_value = docs
+    monkeypatch.setattr(db_manager, "db", fake_db)
+
+    assert db_manager.get_all_family_uids() == ["real-uid-1"]
+
+
+def test_get_all_family_uids_for_holdings_excludes_all_demo_users(monkeypatch):
+    fake_db = MagicMock()
+    docs = [_make_doc("real-uid-1"), _make_doc("demo-user-12345"), _make_doc("demo-user-en")]
+    fake_db.collection.return_value.select.return_value.stream.return_value = docs
+    monkeypatch.setattr(db_manager, "db", fake_db)
+
+    assert db_manager.get_all_family_uids_for_holdings() == ["real-uid-1"]
