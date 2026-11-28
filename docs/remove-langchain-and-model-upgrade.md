@@ -1,7 +1,7 @@
 # Architecture & Model Upgrade Plan: Remove `LangChain` (`google-genai` Direct) & Late-2026 Model Upgrade
 
-> **Status:** Approved — Executing PR 1 (`refactor/remove-langchain`)
-> **Date:** October 2026
+> **Status:** Complete — PR 1 Merged (`#37`), Executing PR 2 (`feat/upgrade-models-2026`)
+> **Date:** October–November 2026
 > **Document:** `docs/remove-langchain-and-model-upgrade.md`
 > **Scope:**
 > - **PR 1 (`refactor/remove-langchain`):** Replace `LangChain` / `LangGraph` (and temporary `google-adk` / `vertexai` artifacts) with direct `google-genai` SDK calls across `stock_agent.py`, `stock_agent_tools.py`, `routers/agent.py`, and `routers/log_monitor.py`. Remove all `.invoke()` LangChain remnants.
@@ -408,8 +408,19 @@ GEMINI_MODEL_NAME = "gemini-3.8-flash"
 - [x] `backend/requirements.txt` cleaned and pinned to `google-genai>=1.75.0`.
 - [x] Direct unit tests added for `_generate_digest` in `backend/tests/test_log_monitor.py`, and all tests in `backend/tests/routers/test_agent.py` updated to call plain tool functions directly.
 
+### PR 2 Empirical Benchmark Results (`דוח תקופתי 06-2026.pdf`, 6 redacted pages, Nov 28, 2026)
+
+| Model | Latency | Input / Output Tokens | Est. Cost / Report | Products Extracted | Accuracy Notes |
+|---|---|---|---|---|---|
+| `claude-sonnet-4-6` *(old baseline)* | `29.55s` | `10,714` / `2,258` | `$0.06601` | `10` *(merged 4 Meitav tracks into 2)* | Mislabeled employer (`אמדוקס`) as provider instead of `מיטב`. |
+| `claude-sonnet-5-5` *(new primary)* | **`24.88s`** | `17,237` / `4,400` | `$0.07847` | **`12 / 12`** | **100% accurate** on all 12 products, balances, deposits, fees, yields, and provider names. Requires skipping `ThinkingBlock` (`extract_anthropic_text`). |
+| `gemini-3.8-flash` *(new Gemini)* | `70.12s` | `7,564` / `9,008` | **`$0.03945`** | **`12 / 12`** | **98.5% (`130/132`) agreement** with `claude-sonnet-5-5` (100% identical on every numeric field). |
+| `gemini-4-hydrogen` *(evaluated)* | `25.13s` | `7,658` / `6,714` | `$0.06184` | **`12 / 12`** | 100% match on balances/fees/yields; split monthly deposit proportionally across sub-tracks (`85.6%` exact string match). |
+
 ### PR 2 Checklist (`feat/upgrade-models-2026`)
-- [ ] `backend/scripts/compare_ocr.py` updated with verified October 2026 token pricing and executed on real Hebrew PDFs.
-- [ ] `backend/config.py` updated to `CLAUDE_MODEL_NAME = "claude-sonnet-5-5"` and `GEMINI_MODEL_NAME = "gemini-3.8-flash"` based on benchmark results.
-- [ ] `_weekly_stock_summary_for_family` in `backend/app.py` migrated to `google.genai` using `os.environ.get("GEMINI_API_KEY")` and verified on Hebrew output.
-- [ ] `backend/tests/test_cron.py` and full backend test suite pass.
+- [x] `backend/scripts/compare_ocr.py` updated with verified November 2026 token pricing, model-keyed cache, `ThinkingBlock` support, and executed on real Hebrew PDFs.
+- [x] `extract_anthropic_text` added in `backend/flow_utils.py` and wired into `call_claude_vision`, `call_claude_text`, and `backend/report_utils.py` (`_extract_funds_via_ai`) so Claude 5.5 `ThinkingBlock` responses never raise `AttributeError`.
+- [x] `backend/requirements.txt` updated to `google-genai>=3.6.1` and verified in `.venv`.
+- [x] `backend/config.py` updated to `CLAUDE_MODEL_NAME = "claude-sonnet-5-5"` and `GEMINI_MODEL_NAME = "gemini-3.8-flash"` based on benchmark results.
+- [x] `_weekly_stock_summary_for_family` in `backend/app.py` migrated to `google.genai` (`asyncio.to_thread`) using `os.environ.get("GEMINI_API_KEY")` and verified on Hebrew output.
+- [x] `backend/tests/test_cron.py`, `backend/tests/test_flow_utils.py`, `backend/tests/test_report_utils.py`, and full backend test suite pass.

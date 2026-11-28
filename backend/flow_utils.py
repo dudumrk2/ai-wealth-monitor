@@ -133,6 +133,16 @@ def _extract_and_parse_json(raw_text: str) -> dict | list:
     raise ValueError("Invalid JSON")
 
 
+def extract_anthropic_text(response) -> str:
+    """Extract concatenated text from Anthropic content blocks, skipping ThinkingBlock / non-text blocks."""
+    parts = [
+        block.text
+        for block in (getattr(response, "content", None) or [])
+        if isinstance(getattr(block, "text", None), str)
+    ]
+    return "\n".join(parts).strip()
+
+
 def call_claude_vision(api_key: str, images_b64: list[str], prompt: str) -> dict:
     """
     Sends base64 images and a prompt to Claude Vision and returns parsed JSON.
@@ -162,7 +172,7 @@ def call_claude_vision(api_key: str, images_b64: list[str], prompt: str) -> dict
     duration = time.time() - start_time
     print(f"✅ [FLOW_UTILS] Claude responded successfully in {duration:.2f}s")
 
-    response_text = response.content[0].text.strip()
+    response_text = extract_anthropic_text(response)
     
     try:
         return _extract_and_parse_json(response_text)
@@ -189,7 +199,7 @@ def call_claude_text(api_key: str, sys_prompt: str, user_prompt: str) -> list | 
     duration = time.time() - start_time
     print(f"✅ [FLOW_UTILS] Claude responded successfully in {duration:.2f}s")
     
-    response_text = response.content[0].text.strip()
+    response_text = extract_anthropic_text(response)
     
     try:
         return _extract_and_parse_json(response_text)

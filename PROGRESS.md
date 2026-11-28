@@ -79,4 +79,11 @@ This document tracks development history, architectural decisions, and current p
 - **Decision:** Raise fatal `RuntimeError` on missing variables. In Cloud Run, failing the startup probe aborts candidate revision rollout and preserves 100% production traffic on the previous healthy revision.
 - **Decision:** Added pre-deployment CLI validator `scripts/verify_env.py` and unit test coverage in `backend/tests/test_env_validator.py` (with `SKIP_ENV_VALIDATION=1` in `conftest.py`).
 
+### 2026-11-28 (Phase 9: Direct `google-genai` Migration & Late-2026 Model Upgrades)
+- **Goal:** Eliminate `LangChain` / `LangGraph` overhead and upgrade OCR & text/agent models based on empirical Hebrew PDF benchmarks.
+- **Decision (PR #37):** Removed `langchain*` and `langgraph` completely, migrating `stock_agent.py`, `routers/agent.py`, and `routers/log_monitor.py` to direct `google-genai` (`>=3.6.1`) calls with Automatic Function Calling (`maximum_remote_calls=25` + fail-closed `_has_unresolved_function_calls` check).
+- **Decision (PR 2):** Benchmarked `claude-sonnet-5-5`, `gemini-3.8-flash`, and `gemini-4-hydrogen` on redacted Hebrew Masleka pension PDFs (`scripts/compare_ocr.py`). Upgraded `CLAUDE_MODEL_NAME` to `claude-sonnet-5-5` (12/12 products extracted vs 10 in `4-6`, 33% lower per-token rate) and `GEMINI_MODEL_NAME` to `gemini-3.8-flash` (replacing deprecated `gemini-3.7-flash`).
+- **Fix:** Added `extract_anthropic_text()` in `flow_utils.py` (wired into `report_utils.py` and `flow_utils.py`) to skip Claude 5.5 `ThinkingBlock` items safely instead of indexing `response.content[0].text`.
+- **Decision:** Migrated the weekly Hebrew stock portfolio email (`_weekly_stock_summary_for_family` in `app.py`) from Claude to `google-genai` so Anthropic is reserved strictly for Vision OCR.
+
 

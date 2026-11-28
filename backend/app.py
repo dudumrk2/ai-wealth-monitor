@@ -1118,21 +1118,23 @@ async def update_stock_prices_cron(request: Request):
 
 
 async def _weekly_stock_summary_for_family(uid: str) -> dict:
+    import asyncio
     import base64
     from email.mime.text import MIMEText
     import markdown
     import config
     import prompts
-    from anthropic import Anthropic
+    from google import genai
+    from google.genai import types
 
     try:
-        anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY")
-        if not anthropic_api_key:
-            print("❌ [CRON] ANTHROPIC_API_KEY not found in environment variables!")
-            return {"status": "error", "reason": "ANTHROPIC_API_KEY not configured."}
+        gemini_api_key = os.environ.get("GEMINI_API_KEY")
+        if not gemini_api_key:
+            print("❌ [CRON] GEMINI_API_KEY not found in environment variables!")
+            return {"status": "error", "reason": "GEMINI_API_KEY not configured."}
         
-        print(f"🤖 [CRON-AI] Initializing Anthropic client with model: {config.CLAUDE_MODEL_NAME}")
-        client = Anthropic(api_key=anthropic_api_key)
+        print(f"🤖 [CRON-AI] Initializing Gemini client with model: {config.GEMINI_MODEL_NAME}")
+        client = genai.Client(api_key=gemini_api_key)
         
         family_profile = db_manager.get_family_profile(uid)
         if not family_profile: 
@@ -1204,23 +1206,26 @@ async def _weekly_stock_summary_for_family(uid: str) -> dict:
             portfolio_weekly_delta_amount_formatted=portfolio_weekly_delta_amount_formatted,
         )
         
-        # Call Claude
+        # Call Gemini
         print(f"\n{'='*20} FULL AI PROMPT (WEEKLY SUMMARY) {'='*20}")
         print(final_prompt)
         print(f"{'='*60}\n")
         
-        print(f"🤖 [CRON-AI] Calling Claude {config.CLAUDE_MODEL_NAME} for weekly summary...")
-        response = client.messages.create(
-            model=config.CLAUDE_MODEL_NAME,
-            max_tokens=4096,
-            system="אתה יועץ השקעות מומחה. ניתוח תיק מניות שבועי עבור לקוח.",
-            messages=[{"role": "user", "content": final_prompt}],
-            temperature=0.5
+        print(f"🤖 [CRON-AI] Calling Gemini {config.GEMINI_MODEL_NAME} for weekly summary...")
+        response = await asyncio.to_thread(
+            client.models.generate_content,
+            model=config.GEMINI_MODEL_NAME,
+            contents=final_prompt,
+            config=types.GenerateContentConfig(
+                system_instruction="אתה יועץ השקעות מומחה. ניתוח תיק מניות שבועי עבור לקוח.",
+                temperature=0.5,
+                max_output_tokens=4096,
+            ),
         )
         
-        ai_text = response.content[0].text
+        ai_text = (response.text or "").strip()
 
-        if ai_text.strip() == "NO_SIGNIFICANT_EVENTS":
+        if ai_text == "NO_SIGNIFICANT_EVENTS":
             print(f"⏭️  [CRON] No significant events for {uid} — skipping email")
             return {"status": "skipped", "reason": "no_significant_events"}
 
@@ -1255,7 +1260,7 @@ async def _weekly_stock_summary_for_family(uid: str) -> dict:
 @app.post("/api/cron/weekly-stock-summary")
 async def weekly_stock_summary_cron(request: Request):
     """
-    Weekly cron endpoint to analyze stock portfolios using Claude Sonnet and email the results.
+    Weekly cron endpoint to analyze stock portfolios using Gemini and email the results.
     Secured via X-Cron-Secret header.
     """
     cron_secret = os.environ.get("CRON_SECRET", "")

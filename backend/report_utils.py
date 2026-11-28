@@ -77,6 +77,7 @@ def _extract_funds_via_ai(redacted_images_b64: list[str], api_key: str, source_i
         )
 
     from anthropic import Anthropic
+    from flow_utils import extract_anthropic_text
     anthropic_client = Anthropic(api_key=api_key)
 
     content_blocks = []
@@ -94,7 +95,7 @@ def _extract_funds_via_ai(redacted_images_b64: list[str], api_key: str, source_i
         messages=[{"role": "user", "content": content_blocks}],
     )
 
-    response_text = response.content[0].text.strip()
+    response_text = extract_anthropic_text(response)
     response_text = re.sub(r'^```(?:json)?\s*', '', response_text, flags=re.MULTILINE)
     response_text = re.sub(r'```\s*$', '', response_text, flags=re.MULTILINE).strip()
 

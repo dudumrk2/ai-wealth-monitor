@@ -94,6 +94,22 @@ def test_call_claude_vision_raises_on_invalid_json(monkeypatch):
         flow_utils.call_claude_vision("fake-key", ["b64data"], "prompt")
 
 
+def test_call_claude_vision_skips_thinking_blocks(monkeypatch):
+    from types import SimpleNamespace
+
+    # Claude 5.5 returns a ThinkingBlock (without .text) before the TextBlock
+    thinking_block = SimpleNamespace(type="thinking", thinking="Let me inspect the table...")
+    text_block = SimpleNamespace(type="text", text='```json\n{"products": [{"balance": 1000}]}\n```')
+    fake_response = SimpleNamespace(content=[thinking_block, text_block])
+
+    mock_client = MagicMock()
+    mock_client.messages.create.return_value = fake_response
+    monkeypatch.setattr(flow_utils, "Anthropic", lambda api_key: mock_client)
+
+    result = flow_utils.call_claude_vision("fake-key", ["b64data"], "prompt")
+    assert result == {"products": [{"balance": 1000}]}
+
+
 # ── call_gemini_json ──────────────────────────────────────────────────────────
 
 def test_call_gemini_json_returns_parsed_json_on_first_attempt(monkeypatch):
